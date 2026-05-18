@@ -1,15 +1,9 @@
 import json
-import pickle
-from typing import Dict, Any, List
+from typing import Dict, Any
 
-import faiss
 import numpy as np
 
 from rank_bm25 import BM25Okapi
-
-from sentence_transformers import (
-    SentenceTransformer
-)
 
 
 # ====================================
@@ -60,55 +54,6 @@ NOISE_KEYWORDS = [
 
     "administrative"
 ]
-
-
-# ====================================
-# HIGH PRIORITY PATTERNS
-# ====================================
-
-HIGH_PRIORITY_PATTERNS = {
-
-    "backend": [
-        "java",
-        "spring",
-        "sql",
-        "aws",
-        "docker",
-        "microservices",
-        "backend",
-        "api",
-        "kubernetes",
-        "rust"
-    ],
-
-    "frontend": [
-        "react",
-        "angular",
-        "javascript",
-        "frontend"
-    ],
-
-    "leadership": [
-        "leadership",
-        "executive",
-        "director",
-        "cxo",
-        "management"
-    ],
-
-    "sales": [
-        "sales",
-        "business development",
-        "account executive"
-    ],
-
-    "graduate": [
-        "graduate",
-        "entry-level",
-        "campus",
-        "trainee"
-    ]
-}
 
 
 # ====================================
@@ -185,9 +130,7 @@ class CatalogRetriever:
 
     def __init__(
         self,
-        catalog_path: str = "app/data/catalog.json",
-        faiss_index_path: str = "app/data/faiss.index",
-        embeddings_path: str = "app/data/embeddings.pkl"
+        catalog_path: str = "app/data/catalog.json"
     ):
 
         # ====================================
@@ -237,36 +180,65 @@ class CatalogRetriever:
             self.corpus
         )
 
-        # ====================================
-        # EMBEDDING MODEL
-        # ====================================
+    # ====================================
+    # TOKENIZER
+    # ====================================
 
-        self.embedding_model = (
-            SentenceTransformer(
-                "all-MiniLM-L6-v2"
-            )
+    def _tokenize(
+        self,
+        text: str
+    ):
+
+        return (
+            text
+            .lower()
+            .split()
         )
 
-        # ====================================
-        # LOAD FAISS INDEX
-        # ====================================
+    # ====================================
+    # BUILD SEARCHABLE TEXT
+    # ====================================
 
-        self.faiss_index = (
-            faiss.read_index(
-                faiss_index_path
+    def _build_searchable_text(
+        self,
+        item
+    ):
+
+        fields = [
+
+            item.get(
+                "name",
+                ""
+            ),
+
+            item.get(
+                "description",
+                ""
+            ),
+
+            item.get(
+                "test_type",
+                ""
+            ),
+
+            " ".join(
+                item.get(
+                    "skills",
+                    []
+                )
+            ),
+
+            " ".join(
+                item.get(
+                    "tags",
+                    []
+                )
             )
-        )
+        ]
 
-        # ====================================
-        # LOAD EMBEDDINGS
-        # ====================================
-
-        with open(
-            embeddings_path,
-            "rb"
-        ) as f:
-
-            self.embeddings = pickle.load(f)
+        return " ".join(
+            fields
+        ).lower()
 
     # ====================================
     # DETECT DOMAIN
@@ -308,52 +280,6 @@ class CatalogRetriever:
         return best_domain
 
     # ====================================
-    # TOKENIZER
-    # ====================================
-
-    def _tokenize(
-        self,
-        text: str
-    ):
-
-        return (
-            text
-            .lower()
-            .split()
-        )
-
-    # ====================================
-    # BUILD SEARCHABLE TEXT
-    # ====================================
-
-    def _build_searchable_text(
-        self,
-        item
-    ):
-
-        fields = [
-
-            item.get(
-                "name",
-                ""
-            ),
-
-            item.get(
-                "description",
-                ""
-            ),
-
-            item.get(
-                "test_type",
-                ""
-            )
-        ]
-
-        return " ".join(
-            fields
-        ).lower()
-
-    # ====================================
     # DOMAIN BONUS
     # ====================================
 
@@ -362,8 +288,6 @@ class CatalogRetriever:
         query: str,
         item: Dict[str, Any]
     ):
-
-        query = query.lower()
 
         searchable_text = (
             self._build_searchable_text(
@@ -378,7 +302,7 @@ class CatalogRetriever:
         )
 
         # ====================================
-        # BACKEND ENGINEERING
+        # BACKEND
         # ====================================
 
         if domain == "backend_engineering":
@@ -391,8 +315,8 @@ class CatalogRetriever:
                 "aws",
                 "microservices",
                 "sql",
-                "kubernetes",
-                "backend"
+                "backend",
+                "api"
             ]
 
             for term in backend_terms:
@@ -401,31 +325,16 @@ class CatalogRetriever:
 
                     bonus += 1.5
 
-            # Rust specialization
-            if "rust" in query:
-
-                if any(
-                    term in searchable_text
-                    for term in [
-                        "systems",
-                        "network",
-                        "backend",
-                        "performance"
-                    ]
-                ):
-
-                    bonus += 2.0
-
         # ====================================
-        # FRONTEND ENGINEERING
+        # FRONTEND
         # ====================================
 
         elif domain == "frontend_engineering":
 
             frontend_terms = [
 
-                "angular",
                 "react",
+                "angular",
                 "javascript",
                 "frontend"
             ]
@@ -437,46 +346,6 @@ class CatalogRetriever:
                     bonus += 1.5
 
         # ====================================
-        # GRADUATE HIRING
-        # ====================================
-
-        elif domain == "graduate":
-
-            graduate_terms = [
-
-                "verify",
-                "graduate",
-                "numerical",
-                "scenarios"
-            ]
-
-            for term in graduate_terms:
-
-                if term in searchable_text:
-
-                    bonus += 2.0
-
-        # ====================================
-        # CUSTOMER SERVICE
-        # ====================================
-
-        elif domain == "customer_service":
-
-            service_terms = [
-
-                "customer service",
-                "contact center",
-                "call simulation",
-                "phone simulation"
-            ]
-
-            for term in service_terms:
-
-                if term in searchable_text:
-
-                    bonus += 2.0
-
-        # ====================================
         # SALES
         # ====================================
 
@@ -486,8 +355,7 @@ class CatalogRetriever:
 
                 "sales",
                 "mq",
-                "opq",
-                "sales report"
+                "opq"
             ]
 
             for term in sales_terms:
@@ -507,50 +375,10 @@ class CatalogRetriever:
                 "leadership",
                 "executive",
                 "director",
-                "manager",
-                "opq"
+                "manager"
             ]
 
             for term in leadership_terms:
-
-                if term in searchable_text:
-
-                    bonus += 2.0
-
-        # ====================================
-        # SAFETY
-        # ====================================
-
-        elif domain == "safety":
-
-            safety_terms = [
-
-                "safety",
-                "dependability",
-                "dsi",
-                "industrial"
-            ]
-
-            for term in safety_terms:
-
-                if term in searchable_text:
-
-                    bonus += 2.0
-
-        # ====================================
-        # HEALTHCARE
-        # ====================================
-
-        elif domain == "healthcare":
-
-            healthcare_terms = [
-
-                "hipaa",
-                "medical",
-                "healthcare"
-            ]
-
-            for term in healthcare_terms:
 
                 if term in searchable_text:
 
@@ -587,98 +415,6 @@ class CatalogRetriever:
                 bonus -= 1.0
 
         return bonus
-
-    # ====================================
-    # BM25 SEARCH
-    # ====================================
-
-    def bm25_search(
-        self,
-        query: str,
-        top_k: int = 20
-    ):
-
-        tokenized_query = (
-            self._tokenize(query)
-        )
-
-        scores = self.bm25.get_scores(
-            tokenized_query
-        )
-
-        ranked_indices = np.argsort(
-            scores
-        )[::-1][:top_k]
-
-        results = []
-
-        for idx in ranked_indices:
-
-            item = self.documents[idx][
-                "item"
-            ]
-
-            score = float(
-                scores[idx]
-            )
-
-            results.append({
-
-                "item": item,
-
-                "score": score
-            })
-
-        return results
-
-    # ====================================
-    # VECTOR SEARCH
-    # ====================================
-
-    def vector_search(
-        self,
-        query: str,
-        top_k: int = 20
-    ):
-
-        query_embedding = (
-            self.embedding_model.encode(
-                [query]
-            )
-        )
-
-        distances, indices = (
-            self.faiss_index.search(
-                np.array(
-                    query_embedding,
-                    dtype=np.float32
-                ),
-                top_k
-            )
-        )
-
-        results = []
-
-        for i, idx in enumerate(
-            indices[0]
-        ):
-
-            item = self.catalog[idx]
-
-            similarity = (
-                1 - distances[0][i]
-            )
-
-            results.append({
-
-                "item": item,
-
-                "score": float(
-                    similarity
-                )
-            })
-
-        return results
 
     # ====================================
     # DIVERSITY FILTER
@@ -749,7 +485,7 @@ class CatalogRetriever:
         return selected
 
     # ====================================
-    # HYBRID SEARCH
+    # BM25 SEARCH
     # ====================================
 
     def hybrid_search(
@@ -758,98 +494,29 @@ class CatalogRetriever:
         top_k: int = 5
     ):
 
-        bm25_results = (
-            self.bm25_search(
-                query=query,
-                top_k=25
-            )
+        tokenized_query = (
+            self._tokenize(query)
         )
 
-        vector_results = (
-            self.vector_search(
-                query=query,
-                top_k=25
-            )
+        scores = self.bm25.get_scores(
+            tokenized_query
         )
 
-        combined_scores = {}
-
-        # ====================================
-        # BM25 SCORES
-        # ====================================
-
-        for result in bm25_results:
-
-            item = result["item"]
-
-            item_name = item.get(
-                "name",
-                ""
-            )
-
-            score = result["score"]
-
-            combined_scores[
-                item_name
-            ] = {
-
-                "item": item,
-
-                "score": score * 1.5
-            }
-
-        # ====================================
-        # VECTOR SCORES
-        # ====================================
-
-        for result in vector_results:
-
-            item = result["item"]
-
-            item_name = item.get(
-                "name",
-                ""
-            )
-
-            vector_score = (
-                result["score"]
-            )
-
-            if (
-                item_name
-                in combined_scores
-            ):
-
-                combined_scores[
-                    item_name
-                ]["score"] += (
-                    vector_score
-                )
-
-            else:
-
-                combined_scores[
-                    item_name
-                ] = {
-
-                    "item": item,
-
-                    "score": vector_score
-                }
-
-        # ====================================
-        # DOMAIN RERANKING
-        # ====================================
+        ranked_indices = np.argsort(
+            scores
+        )[::-1]
 
         reranked = []
 
-        for entry in (
-            combined_scores.values()
-        ):
+        for idx in ranked_indices:
 
-            item = entry["item"]
+            item = self.documents[idx][
+                "item"
+            ]
 
-            score = entry["score"]
+            score = float(
+                scores[idx]
+            )
 
             score += self._domain_bonus(
                 query=query,
