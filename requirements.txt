@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+pydantic
+sentence-transformers
+faiss-cpu
+rank-bm25
+numpy
+pandas
+requests
+beautifulsoup4
+httpx
+python-dotenv
+jinja2
+orjson
+google-generativeai
+scripts
+rapidfuzz
